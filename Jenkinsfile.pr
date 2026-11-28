@@ -35,11 +35,11 @@ pipeline {
       parallel {
         stage('Node 20') {
           environment { NODE_VERSION = '20' }
-          steps { bat 'call ci\\env.bat && docker compose -p %PROJECT% build' }
+          steps { bat 'ci\\compose.bat build' }
         }
         stage('Node 22') {
           environment { NODE_VERSION = '22' }
-          steps { bat 'call ci\\env.bat && docker compose -p %PROJECT% build' }
+          steps { bat 'ci\\compose.bat build' }
         }
       }
     }
@@ -48,11 +48,11 @@ pipeline {
       parallel {
         stage('Node 20') {
           environment { NODE_VERSION = '20' }
-          steps { bat 'call ci\\env.bat && docker compose -p %PROJECT% up -d' }
+          steps { bat 'ci\\compose.bat up -d' }
         }
         stage('Node 22') {
           environment { NODE_VERSION = '22' }
-          steps { bat 'call ci\\env.bat && docker compose -p %PROJECT% up -d' }
+          steps { bat 'ci\\compose.bat up -d' }
         }
       }
     }
@@ -63,7 +63,7 @@ pipeline {
           environment { NODE_VERSION = '20' }
           steps {
             catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
-              bat 'call ci\\env.bat && powershell -ExecutionPolicy Bypass -File scripts\\smoke.ps1 -FrontUrl http://127.0.0.1:%FRONT_PORT% -ApiUrl http://127.0.0.1:%API_PORT% -OutDir reports\\smoke-node%NODE_VERSION% -Level quick'
+              bat 'ci\\smoke.bat quick'
             }
           }
         }
@@ -71,7 +71,7 @@ pipeline {
           environment { NODE_VERSION = '22' }
           steps {
             catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
-              bat 'call ci\\env.bat && powershell -ExecutionPolicy Bypass -File scripts\\smoke.ps1 -FrontUrl http://127.0.0.1:%FRONT_PORT% -ApiUrl http://127.0.0.1:%API_PORT% -OutDir reports\\smoke-node%NODE_VERSION% -Level quick'
+              bat 'ci\\smoke.bat quick'
             }
           }
         }
