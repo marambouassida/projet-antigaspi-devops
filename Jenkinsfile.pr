@@ -1,0 +1,98 @@
+pipeline {
+  agent any
+  options {
+    timestamps()
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+  }
+  environment {
+    BASE_PORT     = '8100'
+    RUN_ID        = "pr${env.CHANGE_ID}-${env.BUILD_NUMBER}"
+    NODE_VERSIONS = '20 22'
+  }
+  stages {
+    stage('Checkout') {
+      when { changeRequest target: 'dev' }
+      steps {
+        checkout scm
+        bat 'echo PR #%CHANGE_ID% : %CHANGE_BRANCH% vers %CHANGE_TARGET% par %CHANGE_AUTHOR%'
+        bat 'git log -1 --oneline'
+      }
+    }
+    stage('Setup') {
+      when { changeRequest target: 'dev' }
+      steps {
+        bat 'docker version && docker compose version'
+        bat 'if not exist reports mkdir reports'
+        // Lint du frontend dans un conteneur : pas besoin de Node sur la machine Jenkins
+        catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
+          bat 'docker run --rm -v "%CD%\\frontend":/app -w /app node:22-alpine sh -c "npm ci && npm run lint" > reports\\lint.log 2>&1'
+        }
+      }
+    }
+    stage('Build') {
+      when { changeRequest target: 'dev' }
+      parallel {
+        stage('Node 20') {
+          environment { NODE_VERSION = '20' }
+          steps { bat 'call ci\\env.bat && docker compose -p %PROJECT% build' }
+        }
+        stage('Node 22') {
+          environment { NODE_VERSION = '22' }
+          steps { bat 'call ci\\env.bat && docker compose -p %PROJECT% build' }
+        }
+      }
+    }
+    stage('Run (Docker)') {
+      when { changeRequest target: 'dev' }
+      parallel {
+        stage('Node 20') {
+          environment { NODE_VERSION = '20' }
+          steps { bat 'call ci\\env.bat && docker compose -p %PROJECT% up -d' }
+        }
+        stage('Node 22') {
+          environment { NODE_VERSION = '22' }
+          steps { bat 'call ci\\env.bat && docker compose -p %PROJECT% up -d' }
+        }
+      }
+    }
+    stage('Smoke Test') {
+      when { changeRequest target: 'dev' }
+      parallel {
+        stage('Node 20') {
+          environment { NODE_VERSION = '20' }
+          steps {
+            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+              bat 'call ci\\env.bat && powershell -ExecutionPolicy Bypass -File scripts\\smoke.ps1 -FrontUrl http://127.0.0.1:%FRONT_PORT% -ApiUrl http://127.0.0.1:%API_PORT% -OutDir reports\\smoke-node%NODE_VERSION% -Level quick'
+            }
+          }
+        }
+        stage('Node 22') {
+          environment { NODE_VERSION = '22' }
+          steps {
+            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+              bat 'call ci\\env.bat && powershell -ExecutionPolicy Bypass -File scripts\\smoke.ps1 -FrontUrl http://127.0.0.1:%FRONT_PORT% -ApiUrl http://127.0.0.1:%API_PORT% -OutDir reports\\smoke-node%NODE_VERSION% -Level quick'
+            }
+          }
+        }
+      }
+    }
+    stage('Archive Artifacts') {
+      when { changeRequest target: 'dev' }
+      steps {
+        bat 'ci\\collect.bat'
+        bat 'echo Pipeline %JOB_NAME% #%BUILD_NUMBER% - PR %CHANGE_ID% - %BUILD_URL% > reports\\pipeline-report.txt'
+        archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
+      }
+    }
+    stage('Cleanup') {
+      when { changeRequest target: 'dev' }
+      steps { bat 'ci\\cleanup.bat' }
+    }
+  }
+  post {
+    always  { bat 'ci\\cleanup.bat' }
+    success { echo 'PR BUILD PASSED' }
+    failure { echo 'PR BUILD FAILED' }
+  }
+}
