@@ -14,8 +14,7 @@ app.get("/", (req, res) => {
 });
 
 // Route de santé (utile pour les tests smoke du projet DevOps)
-app.get("/api/health", (req, res) => res.json({ status: "ok" }));
-
+app.get("/api/health", (req, res) => res.status(500).json({ status: "ko" }));
 app.use("/api", require("./routes/authRoute"));
 app.use("/api", require("./routes/restaurantRoute"));
 app.use("/api", require("./routes/panierRoute"));
