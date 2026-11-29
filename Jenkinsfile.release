@@ -1,0 +1,110 @@
+pipeline {
+  agent any
+  options {
+    timestamps()
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+  }
+  environment {
+    BASE_PORT     = '8300'
+    RUN_ID        = "rel-${env.BUILD_NUMBER}"
+    NODE_VERSIONS = '20 22'
+  }
+  stages {
+    stage('Checkout') {
+      when { buildingTag() }
+      steps {
+        checkout scm
+        script {
+          if (!(env.TAG_NAME ==~ /^v\d+\.\d+\.\d+$/)) {
+            error "Tag invalide : ${env.TAG_NAME} (attendu : vX.Y.Z)"
+          }
+        }
+        bat 'echo Tag = %TAG_NAME% && git log -1 --oneline'
+      }
+    }
+    stage('Setup') {
+      when { buildingTag() }
+      steps {
+        bat 'docker version && docker compose version'
+        bat 'if not exist reports mkdir reports'
+      }
+    }
+    stage('Build') {
+      when { buildingTag() }
+      parallel {
+        stage('Node 20') {
+          environment { NODE_VERSION = '20' }
+          steps { bat 'ci\\compose.bat up -d' }
+        }
+        stage('Node 22') {
+          environment { NODE_VERSION = '22' }
+          steps { bat 'ci\\compose.bat up -d' }
+        }
+      }
+    }
+    stage('Run (Docker)') {
+      when { buildingTag() }
+      parallel {
+        stage('Node 20') {
+          environment { NODE_VERSION = '20' }
+          steps { bat 'ci\\compose.bat up -d' }
+        }
+        stage('Node 22') {
+          environment { NODE_VERSION = '22' }
+          steps { bat 'ci\\compose.bat up -d' }
+        }
+      }
+    }
+    stage('Smoke Test') {
+      when { buildingTag() }
+      parallel {
+        stage('Node 20') {
+          environment { NODE_VERSION = '20' }
+          steps {
+            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+              bat 'ci\\smoke.bat full'
+            }
+          }
+        }
+        stage('Node 22') {
+          environment { NODE_VERSION = '22' }
+          steps {
+            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+              bat 'ci\\smoke.bat full'
+            }
+          }
+        }
+      }
+    }
+    stage('Package Release') {
+      when {
+        allOf {
+          buildingTag()
+          expression { currentBuild.currentResult == 'SUCCESS' }
+        }
+      }
+      steps { bat 'ci\\package-release.bat' }
+    }
+    stage('Archive Artifacts') {
+      when { buildingTag() }
+      steps {
+        bat 'ci\\collect.bat'
+        bat 'echo Pipeline %JOB_NAME% #%BUILD_NUMBER% tag=%TAG_NAME% resultat=%BUILD_URL% > reports\\pipeline-report.txt'
+        archiveArtifacts artifacts: 'artifacts/**, reports/**', allowEmptyArchive: true, fingerprint: true
+      }
+    }
+    stage('Cleanup') {
+      when { buildingTag() }
+      steps {
+        bat 'ci\\cleanup.bat'
+        bat 'docker rmi antigaspi-backend:%TAG_NAME% antigaspi-frontend:%TAG_NAME% || exit /b 0'
+      }
+    }
+  }
+  post {
+    always  { bat 'ci\\cleanup.bat' }
+    success { echo 'BUILD PASSED' }
+    failure { echo 'BUILD FAILED' }
+  }
+}
