@@ -24,3 +24,5 @@ Paniers anti-gaspi : les restaurants, boulangeries et pâtisseries vendent leurs
 - `backend/` : Node.js / Express (MVC) + MySQL
 - `frontend/` : React + Vite + Bootstrap
 Projet réalisé par Maram Bouassida , Hala Boukadida et Maryem Ben Saad (pipeline CI/CD Jenkins).
+
+test auto pipeline
