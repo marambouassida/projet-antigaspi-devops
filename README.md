@@ -27,4 +27,4 @@ Paniers anti-gaspi : les restaurants, boulangeries et pâtisseries vendent leurs
   Projet réalisé par Maram Bouassida , Hala Boukadida et Maryem Ben Saad (pipeline CI/CD Jenkins).
 
 test auto pipeline
-test demo pipeline pr
+test demo
