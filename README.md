@@ -26,5 +26,4 @@ Paniers anti-gaspi : les restaurants, boulangeries et pâtisseries vendent leurs
 - `frontend/` : React + Vite + Bootstrap
   Projet réalisé par Maram Bouassida , Hala Boukadida et Maryem Ben Saad (pipeline CI/CD Jenkins).
 
-test auto pipeline
-test demo
+demo auto PR
